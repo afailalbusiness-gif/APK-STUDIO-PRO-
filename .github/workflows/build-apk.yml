@@ -1,98 +1,170 @@
-name: Build Android APK & AAB
-
+name: Build Android App
 on:
   push:
     branches: [ main, master ]
   workflow_dispatch:
-
-permissions:
-  contents: write
-
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
+          distribution: temurin
           java-version: '17'
-          distribution: 'temurin'
-
-      - name: Set up Node.js 20
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - name: Build Web Bundle (Vite / React / AI Studio)
-        run: |
-          cd web_src
-          npm install --legacy-peer-deps || npm install
-          (npx vite build --base=./ || npm run build)
-          OUT_DIR=""
-          for d in dist build out; do
-            if [ -d "$d" ]; then OUT_DIR="$d"; break; fi
-          done
-          if [ -n "$OUT_DIR" ]; then
-            if [ -f "$OUT_DIR/index.html" ]; then
-              sed -i 's|href="/assets/|href="./assets/|g; s|src="/assets/|src="./assets/|g' "$OUT_DIR/index.html" || true
-              if ! grep -qi 'name="viewport"' "$OUT_DIR/index.html"; then
-                sed -i 's|<head>|<head><meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no"/>|i' "$OUT_DIR/index.html" || true
-              fi
-            fi
-            rm -rf ../app/src/main/assets/www/*
-            cp -r "$OUT_DIR"/. ../app/src/main/assets/www/
-          fi
-          cd ..
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-
-      - name: Prepare Signing Keystore
-        if: ${{ 'debug' != 'debug' }}
+      - name: Generate Keystore if needed
+        if: ${{ !hashFiles('app/release.keystore') }}
         run: |
-          if [ ! -f app/release.keystore ]; then
-            keytool -genkeypair -v -keystore app/release.keystore -alias "releasekey" -keyalg RSA -keysize 2048 -validity 10000 -storepass "apkstudio123" -keypass "apkstudio123" -dname "CN=APK Studio Pro, OU=Mobile, O=APKStudio, L=Cloud, S=Cloud, C=US"
+          keytool -genkeypair -v -keystore app/release.keystore -alias key0 -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=App, OU=Dev, O=Studio, L=City, S=State, C=US"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Build Working App with Native AndroidBridge & File Chooser
+        run: |
+          rm -rf app/src/main/assets/www/node_modules
+          PKG_FILE=$(find . -maxdepth 5 -name "package.json" -not -path "*/node_modules/*" | head -n 1)
+          if [ -n "$PKG_FILE" ]; then
+            APP_DIR=$(dirname "$PKG_FILE")
+            cd "$APP_DIR"
+            npm install --legacy-peer-deps
+            npm install -D vite-plugin-singlefile --legacy-peer-deps
+            printf "import { defineConfig } from 'vite';\nimport react from '@vitejs/plugin-react';\nimport { viteSingleFile } from 'vite-plugin-singlefile';\nexport default defineConfig({ plugins: [react(), viteSingleFile()], define: { 'process.env': {} }, base: './', build: { chunkSizeWarningLimit: 5000 } });\n" > vite.singlefile.config.mjs
+            npx vite build --config vite.singlefile.config.mjs
+            cd "$GITHUB_WORKSPACE"
+            rm -rf app/src/main/assets/www/*
+            mkdir -p app/src/main/assets/www
+            cp -rf "$APP_DIR/dist/"* app/src/main/assets/www/
           fi
+          curl -sL https://tailwindcss.com -o app/src/main/assets/www/tw.js
+          sed -i 's|https://tailwindcss.com|tw.js|g' app/src/main/assets/www/index.html
+          grep -q 'src="tw.js"' app/src/main/assets/www/index.html || sed -i 's|</head>|<script src="tw.js"></script></head>|' app/src/main/assets/www/index.html
+          MAIN_KT=$(find app/src/main/java -name "MainActivity.kt" | head -n 1)
+          PKG_LINE=$(head -n 1 "$MAIN_KT")
+          cat << 'EOF' > "$MAIN_KT"
+          PKG_PLACEHOLDER
 
-      - name: Build Debug APK
-        if: ${{ 'debug' == 'debug' }}
+          import android.annotation.SuppressLint
+          import android.app.Activity
+          import android.content.Intent
+          import android.content.pm.ApplicationInfo
+          import android.net.Uri
+          import android.os.Bundle
+          import android.webkit.*
+          import android.widget.Toast
+          import androidx.core.content.FileProvider
+          import org.json.JSONArray
+          import org.json.JSONObject
+          import java.io.File
+
+          class MainActivity : Activity() {
+              private lateinit var webView: WebView
+              private var filePathCallback: ValueCallback<Array<Uri>>? = null
+
+              inner class NativeBridge {
+                  @JavascriptInterface
+                  fun getInstalledApps(): String {
+                      val pm = packageManager
+                      val apps = JSONArray()
+                      val packages = pm.getInstalledApplications(0)
+                      for (appInfo in packages) {
+                          if ((appInfo.flags and ApplicationInfo.FLAG_SYSTEM) == 0) {
+                              val obj = JSONObject()
+                              obj.put("name", pm.getApplicationLabel(appInfo).toString())
+                              obj.put("packageName", appInfo.packageName)
+                              val f = File(appInfo.sourceDir)
+                              obj.put("size", String.format("%.1f MB", f.length() / (1024.0 * 1024.0)))
+                              try {
+                                  val pInfo = pm.getPackageInfo(appInfo.packageName, 0)
+                                  obj.put("version", pInfo.versionName ?: "1.0")
+                              } catch (e: Exception) { obj.put("version", "1.0") }
+                              apps.put(obj)
+                          }
+                      }
+                      return apps.toString()
+                  }
+
+                  @JavascriptInterface
+                  fun shareInstalledApk(pkgName: String) {
+                      try {
+                          val appInfo = packageManager.getApplicationInfo(pkgName, 0)
+                          val src = File(appInfo.sourceDir)
+                          val label = packageManager.getApplicationLabel(appInfo).toString().replace("[^a-zA-Z0-9._-]".toRegex(), "_")
+                          val dest = File(cacheDir, "$label.apk")
+                          src.copyTo(dest, overwrite = true)
+                          val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", dest)
+                          val intent = Intent(Intent.ACTION_SEND).apply {
+                              type = "application/vnd.android.package-archive"
+                              putExtra(Intent.EXTRA_STREAM, uri)
+                              addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                          }
+                          startActivity(Intent.createChooser(intent, "Share APK"))
+                      } catch (e: Exception) {
+                          runOnUiThread { Toast.makeText(this@MainActivity, "Error: ${e.message}", Toast.LENGTH_SHORT).show() }
+                      }
+                  }
+
+                  @JavascriptInterface
+                  fun showToast(msg: String) {
+                      runOnUiThread { Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show() }
+                  }
+              }
+
+              @SuppressLint("SetJavaScriptEnabled")
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  webView = WebView(this)
+                  setContentView(webView)
+                  webView.settings.apply {
+                      javaScriptEnabled = true
+                      domStorageEnabled = true
+                      databaseEnabled = true
+                      allowFileAccess = true
+                      allowContentAccess = true
+                      allowFileAccessFromFileURLs = true
+                      allowUniversalAccessFromFileURLs = true
+                      mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                  }
+                  webView.addJavascriptInterface(NativeBridge(), "AndroidBridge")
+                  webView.webViewClient = WebViewClient()
+                  webView.webChromeClient = object : WebChromeClient() {
+                      override fun onShowFileChooser(wv: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
+                          filePathCallback?.onReceiveValue(null)
+                          filePathCallback = cb
+                          val intent = params?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply { type = "*/*" }
+                          try { startActivityForResult(intent, 1001) } catch (e: Exception) { filePathCallback = null; return false }
+                          return true
+                      }
+                  }
+                  webView.loadUrl("file:///android_asset/www/index.html")
+              }
+
+              override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+                  if (requestCode == 1001) {
+                      val results = WebChromeClient.FileChooserParams.parseResult(resultCode, data)
+                      filePathCallback?.onReceiveValue(results)
+                      filePathCallback = null
+                  } else super.onActivityResult(requestCode, resultCode, data)
+              }
+
+              override fun onBackPressed() {
+                  if (this::webView.isInitialized && webView.canGoBack()) webView.goBack() else super.onBackPressed()
+              }
+          }
+          EOF
+          sed -i "s|PKG_PLACEHOLDER|$PKG_LINE|g" "$MAIN_KT"
+      - name: Build Android Artifact
+        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: Rename Artifact
         run: |
-          gradle assembleDebug --no-daemon
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk "dist/APKStudioPro_v1.3.0.apk"
-
-      - name: Build Signed Release APK
-        if: ${{ 'debug' == 'release' }}
-        run: |
-          gradle assembleRelease --no-daemon
-          mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/APKStudioPro_v1.3.0.apk"
-
-      - name: Build Play Store AAB + Signed APK
-        if: ${{ 'debug' == 'aab' }}
-        run: |
-          gradle bundleRelease assembleRelease --no-daemon
-          mkdir -p dist
-          cp app/build/outputs/bundle/release/app-release.aab "dist/APKStudioPro_v1.3.0.aab"
-          cp app/build/outputs/apk/release/app-release.apk "dist/APKStudioPro_v1.3.0.apk"
-
-      - name: Upload Build Artifacts
-        uses: actions/upload-artifact@v4
+          for f in app/build/outputs/apk/debug/*.apk; do
+            [ -e "$f" ] && cp "$f" "dist/APK-Studio-Pro-v1.4.0.apk"
+          done
+      - uses: softprops/action-gh-release@v2
         with:
-          name: app_1796222447949-build
-          path: dist/*
-
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.3.0-11-447949
-          name: "APK Studio Pro v1.3.0"
-          body: |
-            Built automatically with APK Studio Pro v27.
-            <!--APKSTUDIO_META:{"appId":"app_1796222447949","appName":"APK Studio Pro","packageId":"com.studio.apkpro","versionName":"1.3.0","versionCode":11,"apkFileName":"APKStudioPro_v1.3.0.apk","aabFileName":"APKStudioPro_v1.3.0.aab","buildFormat":"debug","themeColor":"#0f172a","iconSymbol":"code","gradStyle":"vertical","orientation":"portrait","sourceLang":"zip","templateKey":"bridge","enableSplash":false,"splashShowLogo":false,"splashBgColor":"#070b14","splashDuration":"1.0s","splashAnimation":"fade","splashTagline":"","splashShowSpinner":false,"enablePullToRefresh":false,"enableOfflinePage":true,"enableWebPerms":true,"enableExternalLinks":true,"enableStatusBarColor":true,"enableFlagSecure":false,"fullScreen":false,"allowInternet":true,"enableActivationLock":false,"activationPin":"PRO-2026","activationTitle":"تفعيل النسخة المرخصة","activationMessage":"أدخل رمز التفعيل الذي حصلت عليه من المطور للمتابعة.","enableSupportBtn":false,"supportLabel":"دعم وتواصل","supportUrl":"https://wa.me/1234567890","enableCheckoutBtn":false,"checkoutLabel":"Upgrade / Buy","checkoutUrl":"https://gumroad.com/","enableQrScanner":false,"enableOtaConfig":false,"otaConfigUrl":"","enableMediaEngine":false,"enableBgService":false,"enableTflite":false}-->
+          tag_name: v1.4.0-pro-final
+          name: "APK Studio Pro (v1.4.0-Pro)"
           files: dist/*
