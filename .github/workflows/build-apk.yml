@@ -44,6 +44,8 @@ jobs:
           MAIN_KT=$(find app/src/main/java -name "MainActivity.kt" | head -n 1)
           PKG_LINE=$(grep -E '^package ' "$MAIN_KT" | head -n 1)
           [ -z "$PKG_LINE" ] && PKG_LINE="package com.apkstudio.pro"
+          rm -rf app/src/main/java/*
+          mkdir -p "$(dirname "$MAIN_KT")"
           python3 -c '
           import sys
           pkg = sys.argv[1]
