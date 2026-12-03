@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Build Clean Single-File Web App & Fix MainActivity
+      - name: Build Full Styled Single-File App & Fix MainActivity
         run: |
           rm -rf app/src/main/assets/www/node_modules
           PKG_FILE=$(find . -maxdepth 5 -name "package.json" -not -path "*/node_modules/*" | head -n 1)
@@ -30,18 +30,16 @@ jobs:
             APP_DIR=$(dirname "$PKG_FILE")
             cd "$APP_DIR"
             npm install --legacy-peer-deps
-            npm install -D vite-plugin-singlefile --legacy-peer-deps
-            cat << 'EOF' > vite.singlefile.config.mjs
-          import { defineConfig } from 'vite';
-          import react from '@vitejs/plugin-react';
-          import { viteSingleFile } from 'vite-plugin-singlefile';
-
-          export default defineConfig({
-            plugins: [react(), viteSingleFile()],
-            define: { 'process.env': {} },
-            base: './',
-          });
-          EOF
+            npm install -D vite-plugin-singlefile tailwindcss@3 postcss autoprefixer --legacy-peer-deps
+            printf "export default { content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'], darkMode: 'class', theme: { extend: {} }, plugins: [] };\n" > tailwind.config.js
+            printf "export default { plugins: { tailwindcss: {}, autoprefixer: {} } };\n" > postcss.config.js
+            mkdir -p src
+            printf "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n" > src/tw-injected.css
+            ENTRY=$(find src -maxdepth 2 -name "main.*" -o -name "index.*" | grep -E '\.(tsx|jsx|ts|js)$' | head -n 1)
+            if [ -n "$ENTRY" ]; then
+              sed -i '1i import "./tw-injected.css";' "$ENTRY"
+            fi
+            printf "import { defineConfig } from 'vite';\nimport react from '@vitejs/plugin-react';\nimport { viteSingleFile } from 'vite-plugin-singlefile';\nexport default defineConfig({ plugins: [react(), viteSingleFile()], define: { 'process.env': {} }, base: './' });\n" > vite.singlefile.config.mjs
             npx vite build --config vite.singlefile.config.mjs
             cd "$GITHUB_WORKSPACE"
             rm -rf app/src/main/assets/www/*
@@ -50,48 +48,7 @@ jobs:
           fi
           MAIN_KT=$(find app/src/main/java -name "MainActivity.kt" | head -n 1)
           PKG_LINE=$(head -n 1 "$MAIN_KT")
-          cat << EOF > "$MAIN_KT"
-          $PKG_LINE
-
-          import android.annotation.SuppressLint
-          import android.app.Activity
-          import android.os.Bundle
-          import android.webkit.WebChromeClient
-          import android.webkit.WebSettings
-          import android.webkit.WebView
-          import android.webkit.WebViewClient
-
-          class MainActivity : Activity() {
-              private lateinit var webView: WebView
-
-              @SuppressLint("SetJavaScriptEnabled")
-              override fun onCreate(savedInstanceState: Bundle?) {
-                  super.onCreate(savedInstanceState)
-                  webView = WebView(this)
-                  setContentView(webView)
-                  val s: WebSettings = webView.settings
-                  s.javaScriptEnabled = true
-                  s.domStorageEnabled = true
-                  s.databaseEnabled = true
-                  s.allowFileAccess = true
-                  s.allowContentAccess = true
-                  s.allowFileAccessFromFileURLs = true
-                  s.allowUniversalAccessFromFileURLs = true
-                  s.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                  webView.webViewClient = WebViewClient()
-                  webView.webChromeClient = WebChromeClient()
-                  webView.loadUrl("file:///android_asset/www/index.html")
-              }
-
-              override fun onBackPressed() {
-                  if (this::webView.isInitialized && webView.canGoBack()) {
-                      webView.goBack()
-                  } else {
-                      super.onBackPressed()
-                  }
-              }
-          }
-          EOF
+          printf "%s\n\nimport android.annotation.SuppressLint\nimport android.app.Activity\nimport android.os.Bundle\nimport android.webkit.*\n\nclass MainActivity : Activity() {\n    private lateinit var webView: WebView\n    @SuppressLint(\"SetJavaScriptEnabled\")\n    override fun onCreate(savedInstanceState: Bundle?) {\n        super.onCreate(savedInstanceState)\n        webView = WebView(this)\n        setContentView(webView)\n        webView.settings.apply {\n            javaScriptEnabled = true\n            domStorageEnabled = true\n            databaseEnabled = true\n            allowFileAccess = true\n            allowContentAccess = true\n            allowFileAccessFromFileURLs = true\n            allowUniversalAccessFromFileURLs = true\n            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW\n        }\n        webView.webViewClient = WebViewClient()\n        webView.webChromeClient = WebChromeClient()\n        webView.loadUrl(\"file:///android_asset/www/index.html\")\n    }\n    override fun onBackPressed() {\n        if (this::webView.isInitialized && webView.canGoBack()) webView.goBack() else super.onBackPressed()\n    }\n}\n" "$PKG_LINE" > "$MAIN_KT"
       - name: Build Android Artifact
         run: gradle assembleDebug --no-daemon --stacktrace
       - name: Rename Artifact
@@ -102,6 +59,6 @@ jobs:
           done
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.0-b15-working
-          name: "APK Studio Pro (v1.3.0-Working)"
+          tag_name: v1.3.0-b16-styled
+          name: "APK Studio Pro (v1.3.0-Styled)"
           files: dist/*
