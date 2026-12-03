@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Build Full Styled Single-File App & Fix MainActivity
+      - name: Build Working App with Offline Tailwind & MainActivity
         run: |
           rm -rf app/src/main/assets/www/node_modules
           PKG_FILE=$(find . -maxdepth 5 -name "package.json" -not -path "*/node_modules/*" | head -n 1)
@@ -30,24 +30,17 @@ jobs:
             APP_DIR=$(dirname "$PKG_FILE")
             cd "$APP_DIR"
             npm install --legacy-peer-deps
-            npm install -D vite-plugin-singlefile tailwindcss@3 --legacy-peer-deps
-            printf "export default { content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'], darkMode: 'class', theme: { extend: {} }, plugins: [] };\n" > tailwind.config.js
-            printf "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n" > tw-input.css
-            npx tailwindcss -i tw-input.css -o tw-compiled.css --minify
+            npm install -D vite-plugin-singlefile --legacy-peer-deps
             printf "import { defineConfig } from 'vite';\nimport react from '@vitejs/plugin-react';\nimport { viteSingleFile } from 'vite-plugin-singlefile';\nexport default defineConfig({ plugins: [react(), viteSingleFile()], define: { 'process.env': {} }, base: './' });\n" > vite.singlefile.config.mjs
             npx vite build --config vite.singlefile.config.mjs
-            node -e '
-              const fs = require("fs");
-              const css = fs.readFileSync("tw-compiled.css", "utf8");
-              let html = fs.readFileSync("dist/index.html", "utf8");
-              html = html.replace("</head>", "<style>" + css + "</style></head>");
-              fs.writeFileSync("dist/index.html", html);
-            '
             cd "$GITHUB_WORKSPACE"
             rm -rf app/src/main/assets/www/*
             mkdir -p app/src/main/assets/www
             cp -rf "$APP_DIR/dist/"* app/src/main/assets/www/
           fi
+          curl -sL https://tailwindcss.com -o app/src/main/assets/www/tw.js
+          sed -i 's|https://tailwindcss.com|tw.js|g' app/src/main/assets/www/index.html
+          grep -q 'src="tw.js"' app/src/main/assets/www/index.html || sed -i 's|</head>|<script src="tw.js"></script></head>|' app/src/main/assets/www/index.html
           MAIN_KT=$(find app/src/main/java -name "MainActivity.kt" | head -n 1)
           PKG_LINE=$(head -n 1 "$MAIN_KT")
           printf "%s\n\nimport android.annotation.SuppressLint\nimport android.app.Activity\nimport android.os.Bundle\nimport android.webkit.*\n\nclass MainActivity : Activity() {\n    private lateinit var webView: WebView\n    @SuppressLint(\"SetJavaScriptEnabled\")\n    override fun onCreate(savedInstanceState: Bundle?) {\n        super.onCreate(savedInstanceState)\n        webView = WebView(this)\n        setContentView(webView)\n        webView.settings.apply {\n            javaScriptEnabled = true\n            domStorageEnabled = true\n            databaseEnabled = true\n            allowFileAccess = true\n            allowContentAccess = true\n            allowFileAccessFromFileURLs = true\n            allowUniversalAccessFromFileURLs = true\n            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW\n        }\n        webView.webViewClient = WebViewClient()\n        webView.webChromeClient = WebChromeClient()\n        webView.loadUrl(\"file:///android_asset/www/index.html\")\n    }\n    override fun onBackPressed() {\n        if (this::webView.isInitialized && webView.canGoBack()) webView.goBack() else super.onBackPressed()\n    }\n}\n" "$PKG_LINE" > "$MAIN_KT"
@@ -61,6 +54,6 @@ jobs:
           done
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.0-b17-final
-          name: "APK Studio Pro (v1.3.0-Final-Styled)"
+          tag_name: v1.3.0-b19-final
+          name: "APK Studio Pro (v1.3.0-Final)"
           files: dist/*
