@@ -22,12 +22,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Build Working App with Native AndroidBridge & File Chooser
+      - name: Build APK Studio Pro (Latest UI + Native AndroidBridge)
         run: |
           rm -rf app/src/main/assets/www/node_modules
-          PKG_FILE=$(find . -maxdepth 5 -name "package.json" -not -path "*/node_modules/*" | head -n 1)
-          if [ -n "$PKG_FILE" ]; then
+          TARGET_APP=$(grep -rl "APK Studio" --include="*.tsx" --include="*.ts" --include="*.html" . 2>/dev/null | head -n 1)
+          if [ -n "$TARGET_APP" ]; then
+            DIR=$(dirname "$TARGET_APP")
+            while [ "$DIR" != "." ] && [ ! -f "$DIR/package.json" ]; do DIR=$(dirname "$DIR"); done
+            PKG_FILE="$DIR/package.json"
+          else
+            PKG_FILE=$(find . -maxdepth 5 -name "package.json" -not -path "*/node_modules/*" | tail -n 1)
+          fi
+          if [ -f "$PKG_FILE" ]; then
             APP_DIR=$(dirname "$PKG_FILE")
+            echo "Building project from: $APP_DIR"
             cd "$APP_DIR"
             npm install --legacy-peer-deps
             npm install -D vite-plugin-singlefile --legacy-peer-deps
@@ -39,8 +47,16 @@ jobs:
             cp -rf "$APP_DIR/dist/"* app/src/main/assets/www/
           fi
           curl -sL https://tailwindcss.com -o app/src/main/assets/www/tw.js
-          sed -i 's|https://tailwindcss.com|tw.js|g' app/src/main/assets/www/index.html
-          grep -q 'src="tw.js"' app/src/main/assets/www/index.html || sed -i 's|</head>|<script src="tw.js"></script></head>|' app/src/main/assets/www/index.html
+          python3 -c '
+          p = "app/src/main/assets/www/index.html"
+          html = open(p, encoding="utf-8").read()
+          html = html.replace("https://tailwindcss.com", "tw.js")
+          if "src=\"tw.js\"" not in html and "src=\x27tw.js\x27" not in html:
+              html = html.replace("</head>", "<script src=\"tw.js\"></script></head>")
+          if "viewport" not in html:
+              html = html.replace("<head>", "<head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no\">")
+          open(p, "w", encoding="utf-8").write(html)
+          '
           NS=$(grep -E 'namespace|applicationId' app/build.gradle* | head -n 1 | sed -E 's/.*["'\'']([^"'\'']+)["'\''].*/\1/')
           [ -z "$NS" ] && NS="com.apkstudio.pro"
           PKG_DIR="app/src/main/java/$(echo "$NS" | tr '.' '/')"
@@ -120,6 +136,8 @@ jobs:
                       javaScriptEnabled = true
                       domStorageEnabled = true
                       databaseEnabled = true
+                      useWideViewPort = true
+                      loadWithOverviewMode = true
                       allowFileAccess = true
                       allowContentAccess = true
                       allowFileAccessFromFileURLs = true
@@ -163,6 +181,6 @@ jobs:
           done
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.4.0-pro-v2
-          name: "APK Studio Pro (v1.4.0-Pro-v2)"
+          tag_name: v1.4.0-pro-final
+          name: "APK Studio Pro (v1.4.0-Pro-Final)"
           files: dist/*
