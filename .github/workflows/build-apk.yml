@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Build Clean Single-File App & Inject Diagnostics
+      - name: Build Clean Single-File Web App & Fix MainActivity
         run: |
           rm -rf app/src/main/assets/www/node_modules
           PKG_FILE=$(find . -maxdepth 5 -name "package.json" -not -path "*/node_modules/*" | head -n 1)
@@ -48,17 +48,50 @@ jobs:
             mkdir -p app/src/main/assets/www
             cp -rf "$APP_DIR/dist/"* app/src/main/assets/www/
           fi
-          node -e '
-            const fs = require("fs");
-            const p = "app/src/main/assets/www/index.html";
-            if (fs.existsSync(p)) {
-              let h = fs.readFileSync(p, "utf8");
-              const diag = `<script>window.onerror=function(m,s,l,c,e){document.body.innerHTML="<div style=padding:20px;color:#fff;background:#991b1b;font-family:sans-serif;direction:ltr><h3>JS Error:</h3><pre>"+m+"\\nLine:"+l+"\\n"+(e&&e.stack||"")+"</pre></div>";};</script>`;
-              h = h.replace("<head>", "<head>" + diag);
-              fs.writeFileSync(p, h);
-            }
-          '
-          find app/src/main/java -name "*.kt" -exec sed -i 's/javaScriptEnabled = true/javaScriptEnabled = true; domStorageEnabled = true; allowFileAccess = true; allowUniversalAccessFromFileURLs = true; allowFileAccessFromFileURLs = true/g' {} +
+          MAIN_KT=$(find app/src/main/java -name "MainActivity.kt" | head -n 1)
+          PKG_LINE=$(head -n 1 "$MAIN_KT")
+          cat << EOF > "$MAIN_KT"
+          $PKG_LINE
+
+          import android.annotation.SuppressLint
+          import android.app.Activity
+          import android.os.Bundle
+          import android.webkit.WebChromeClient
+          import android.webkit.WebSettings
+          import android.webkit.WebView
+          import android.webkit.WebViewClient
+
+          class MainActivity : Activity() {
+              private lateinit var webView: WebView
+
+              @SuppressLint("SetJavaScriptEnabled")
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  webView = WebView(this)
+                  setContentView(webView)
+                  val s: WebSettings = webView.settings
+                  s.javaScriptEnabled = true
+                  s.domStorageEnabled = true
+                  s.databaseEnabled = true
+                  s.allowFileAccess = true
+                  s.allowContentAccess = true
+                  s.allowFileAccessFromFileURLs = true
+                  s.allowUniversalAccessFromFileURLs = true
+                  s.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                  webView.webViewClient = WebViewClient()
+                  webView.webChromeClient = WebChromeClient()
+                  webView.loadUrl("file:///android_asset/www/index.html")
+              }
+
+              override fun onBackPressed() {
+                  if (this::webView.isInitialized && webView.canGoBack()) {
+                      webView.goBack()
+                  } else {
+                      super.onBackPressed()
+                  }
+              }
+          }
+          EOF
       - name: Build Android Artifact
         run: gradle assembleDebug --no-daemon --stacktrace
       - name: Rename Artifact
@@ -69,6 +102,6 @@ jobs:
           done
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.0-b14-clean
-          name: "APK Studio Pro (v1.3.0-Clean-5MB)"
+          tag_name: v1.3.0-b15-working
+          name: "APK Studio Pro (v1.3.0-Working)"
           files: dist/*
