@@ -41,16 +41,16 @@ jobs:
           curl -sL https://tailwindcss.com -o app/src/main/assets/www/tw.js
           sed -i 's|https://tailwindcss.com|tw.js|g' app/src/main/assets/www/index.html
           grep -q 'src="tw.js"' app/src/main/assets/www/index.html || sed -i 's|</head>|<script src="tw.js"></script></head>|' app/src/main/assets/www/index.html
-          MAIN_KT=$(find app/src/main/java -name "MainActivity.kt" | head -n 1)
-          PKG_LINE=$(grep -E '^package ' "$MAIN_KT" | head -n 1)
-          [ -z "$PKG_LINE" ] && PKG_LINE="package com.apkstudio.pro"
+          NS=$(grep -E 'namespace|applicationId' app/build.gradle* | head -n 1 | sed -E 's/.*["'\'']([^"'\'']+)["'\''].*/\1/')
+          [ -z "$NS" ] && NS="com.apkstudio.pro"
+          PKG_DIR="app/src/main/java/$(echo "$NS" | tr '.' '/')"
           rm -rf app/src/main/java/*
-          mkdir -p "$(dirname "$MAIN_KT")"
+          mkdir -p "$PKG_DIR"
           python3 -c '
           import sys
-          pkg = sys.argv[1]
-          path = sys.argv[2]
-          code = pkg + """
+          ns = sys.argv[1]
+          path = sys.argv[2] + "/MainActivity.kt"
+          code = "package " + ns + """
 
           import android.annotation.SuppressLint
           import android.app.Activity
@@ -152,7 +152,7 @@ jobs:
           }
           """
           open(path, "w").write(code)
-          ' "$PKG_LINE" "$MAIN_KT"
+          ' "$NS" "$PKG_DIR"
       - name: Build Android Artifact
         run: gradle assembleDebug --no-daemon
       - name: Rename Artifact
@@ -163,6 +163,6 @@ jobs:
           done
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.4.0-pro-clean
-          name: "APK Studio Pro (v1.4.0-Pro)"
+          tag_name: v1.4.0-pro-v2
+          name: "APK Studio Pro (v1.4.0-Pro-v2)"
           files: dist/*
