@@ -22,19 +22,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Build React/Vite Web App
+      - name: Find & Build React/Vite App with Relative Base
         run: |
-          if [ -f "app/src/main/assets/www/package.json" ]; then
-            cd app/src/main/assets/www
+          PKG_FILE=$(find . -maxdepth 5 -name "package.json" -not -path "*/node_modules/*" | head -n 1)
+          if [ -n "$PKG_FILE" ]; then
+            APP_DIR=$(dirname "$PKG_FILE")
+            echo "Building React app in $APP_DIR"
+            cd "$APP_DIR"
             npm install --legacy-peer-deps
-            npm run build
-            cp -rf dist/* .
-          elif [ -f "package.json" ]; then
-            npm install --legacy-peer-deps
-            npm run build
+            npx vite build --base=./
+            cd "$GITHUB_WORKSPACE"
+            rm -rf app/src/main/assets/www/*
             mkdir -p app/src/main/assets/www
-            cp -rf dist/* app/src/main/assets/www/
+            cp -rf "$APP_DIR/dist/"* app/src/main/assets/www/
           fi
+          find app/src/main/java -name "*.kt" -exec sed -i 's/javaScriptEnabled = true/javaScriptEnabled = true; domStorageEnabled = true; allowFileAccess = true; allowUniversalAccessFromFileURLs = true; allowFileAccessFromFileURLs = true/g' {} +
       - name: Build Android Artifact
         run: gradle assembleDebug --no-daemon --stacktrace
       - name: Rename Artifact
@@ -45,6 +47,6 @@ jobs:
           done
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.0-b10-pro
-          name: "APK Studio Pro (v1.3.0)"
+          tag_name: v1.3.0-b11-pro
+          name: "APK Studio Pro (v1.3.0-final)"
           files: dist/*
