@@ -16,21 +16,35 @@ jobs:
         with:
           gradle-version: '8.7'
       - name: Generate Keystore if needed
-        if: ${{ !hashFiles('app/release.keystore') && 'debug' != 'debug' }}
+        if: ${{ !hashFiles('app/release.keystore') }}
         run: |
-          keytool -genkeypair -v -keystore app/release.keystore -alias releasekey -keyalg RSA -keysize 2048 -validity 10000 -storepass "apkstudio123" -keypass "apkstudio123" -dname "CN=pro, OU=Studio, O=App, C=US"
+          keytool -genkeypair -v -keystore app/release.keystore -alias key0 -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=App, OU=Dev, O=Studio, L=City, S=State, C=US"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Build React/Vite Web App
+        run: |
+          if [ -f "app/src/main/assets/www/package.json" ]; then
+            cd app/src/main/assets/www
+            npm install --legacy-peer-deps
+            npm run build
+            cp -rf dist/* .
+          elif [ -f "package.json" ]; then
+            npm install --legacy-peer-deps
+            npm run build
+            mkdir -p app/src/main/assets/www
+            cp -rf dist/* app/src/main/assets/www/
+          fi
       - name: Build Android Artifact
         run: gradle assembleDebug --no-daemon --stacktrace
       - name: Rename Artifact
         run: |
           mkdir -p dist
-          for f in app/build/outputs/apk/debug/*.apk; do cp "$f" "dist/pro-v1.3.0.apk"; done
+          for f in app/build/outputs/apk/debug/*.apk; do
+            [ -e "$f" ] && cp "$f" "dist/APK-Studio-Pro-v1.3.0.apk"
+          done
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.3.0-b10-pro
           name: "APK Studio Pro (v1.3.0)"
-          body: |
-            ```json
-            {"appId":"app_1796239184764","appName":"APK Studio Pro","packageId":"com.apkstudio.pro","versionName":"1.3.0","versionCode":10,"themeColor":"#0b1d46","iconSymbol":"code","gradStyle":"diagonal","orientation":"portrait","buildFormat":"debug"}
-            ```
           files: dist/*
