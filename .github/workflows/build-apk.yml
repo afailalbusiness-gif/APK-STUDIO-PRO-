@@ -22,30 +22,30 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Build Classic Bundle (No ES Modules) for Android WebView
+      - name: Build Self-Contained Single-File HTML via Vite
         run: |
           PKG_FILE=$(find . -maxdepth 5 -name "package.json" -not -path "*/node_modules/*" | head -n 1)
           if [ -n "$PKG_FILE" ]; then
             APP_DIR=$(dirname "$PKG_FILE")
             cd "$APP_DIR"
             npm install --legacy-peer-deps
-            npx vite build --base=./ --target=es2015
+            npm install -D vite-plugin-singlefile --legacy-peer-deps
+            cat << 'EOF' > vite.singlefile.config.mjs
+          import { defineConfig } from 'vite';
+          import react from '@vitejs/plugin-react';
+          import { viteSingleFile } from 'vite-plugin-singlefile';
+
+          export default defineConfig({
+            plugins: [react(), viteSingleFile()],
+            base: './',
+          });
+          EOF
+            npx vite build --config vite.singlefile.config.mjs
             cd "$GITHUB_WORKSPACE"
             rm -rf app/src/main/assets/www/*
             mkdir -p app/src/main/assets/www
             cp -rf "$APP_DIR/dist/"* app/src/main/assets/www/
           fi
-          node -e '
-            const fs = require("fs");
-            const htmlPath = "app/src/main/assets/www/index.html";
-            if (fs.existsSync(htmlPath)) {
-              let html = fs.readFileSync(htmlPath, "utf8");
-              html = html.replace(/ type="module"/g, "").replace(/ crossorigin/g, "");
-              html = html.replace(/<script([^>]*)src="([^"]+)"([^>]*)><\/script>/g, "<script defer$1src=\"$2\"$3></script>");
-              fs.writeFileSync(htmlPath, html);
-            }
-          '
-          find app/src/main/assets/www/assets -name "*.js" -exec sed -i 's/import\.meta\.env/{}/g' {} + 2>/dev/null || true
           find app/src/main/java -name "*.kt" -exec sed -i 's/javaScriptEnabled = true/javaScriptEnabled = true; domStorageEnabled = true; allowFileAccess = true; allowUniversalAccessFromFileURLs = true; allowFileAccessFromFileURLs = true/g' {} +
       - name: Build Android Artifact
         run: gradle assembleDebug --no-daemon --stacktrace
@@ -57,6 +57,6 @@ jobs:
           done
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.0-b12-pro
-          name: "APK Studio Pro (v1.3.0-webview)"
+          tag_name: v1.3.0-b13-singlefile
+          name: "APK Studio Pro (v1.3.0-SingleFile)"
           files: dist/*
