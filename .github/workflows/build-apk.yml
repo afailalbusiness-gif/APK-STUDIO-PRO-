@@ -1,57 +1,72 @@
-name: Build Android App
+name: Build Android APK & AAB
+
 on:
   push:
     branches: [ main, master ]
   workflow_dispatch:
+
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
-          distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - name: Generate Keystore if needed
-        if: ${{ !hashFiles('app/release.keystore') }}
+
+      - name: Prepare Signing Keystore
+        if: ${{ 'debug' != 'debug' }}
         run: |
-          keytool -genkeypair -v -keystore app/release.keystore -alias key0 -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=App, OU=Dev, O=Studio, L=City, S=State, C=US"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-      - name: Build Full Tailwind v4 Single-File App & Update Gemini Model
-        run: |
-          rm -rf app/src/main/assets/www/node_modules
-          PKG_FILE=$(find . -maxdepth 5 -name "package.json" -not -path "*/node_modules/*" | head -n 1)
-          if [ -n "$PKG_FILE" ]; then
-            APP_DIR=$(dirname "$PKG_FILE")
-            cd "$APP_DIR"
-            find . -maxdepth 4 -type f \( -name "*.tsx" -o -name "*.ts" -o -name "*.jsx" -o -name "*.js" -o -name "*.html" \) -not -path "*/node_modules/*" -exec sed -i 's/gemini-2\.5-flash/gemini-3.5-flash-lite/g; s/gemini-2\.0-flash/gemini-3.5-flash-lite/g; s/gemini-1\.5-flash/gemini-3.5-flash-lite/g' {} +
-            npm install --legacy-peer-deps
-            npm install -D vite-plugin-singlefile @tailwindcss/vite tailwindcss --legacy-peer-deps
-            printf "import { defineConfig } from 'vite';\nimport react from '@vitejs/plugin-react';\nimport tailwindcss from '@tailwindcss/vite';\nimport { viteSingleFile } from 'vite-plugin-singlefile';\nexport default defineConfig({ plugins: [react(), tailwindcss(), viteSingleFile()], define: { 'process.env': {} }, base: './' });\n" > vite.singlefile.config.mjs
-            npx vite build --config vite.singlefile.config.mjs
-            cd "$GITHUB_WORKSPACE"
-            rm -rf app/src/main/assets/www/*
-            mkdir -p app/src/main/assets/www
-            cp -rf "$APP_DIR/dist/"* app/src/main/assets/www/
+          if [ ! -f app/release.keystore ]; then
+            keytool -genkeypair -v -keystore app/release.keystore -alias "releasekey" -keyalg RSA -keysize 2048 -validity 10000 -storepass "apkstudio123" -keypass "apkstudio123" -dname "CN=Reda store44, OU=Mobile, O=APKStudio, L=Cloud, S=Cloud, C=US"
           fi
-          MAIN_KT=$(find app/src/main/java -name "MainActivity.kt" | head -n 1)
-          PKG_LINE=$(head -n 1 "$MAIN_KT")
-          printf "%s\n\nimport android.annotation.SuppressLint\nimport android.app.Activity\nimport android.os.Bundle\nimport android.webkit.*\n\nclass MainActivity : Activity() {\n    private lateinit var webView: WebView\n    @SuppressLint(\"SetJavaScriptEnabled\")\n    override fun onCreate(savedInstanceState: Bundle?) {\n        super.onCreate(savedInstanceState)\n        webView = WebView(this)\n        setContentView(webView)\n        webView.settings.apply {\n            javaScriptEnabled = true\n            domStorageEnabled = true\n            databaseEnabled = true\n            allowFileAccess = true\n            allowContentAccess = true\n            allowFileAccessFromFileURLs = true\n            allowUniversalAccessFromFileURLs = true\n            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW\n        }\n        webView.webViewClient = WebViewClient()\n        webView.webChromeClient = WebChromeClient()\n        webView.loadUrl(\"file:///android_asset/www/index.html\")\n    }\n    override fun onBackPressed() {\n        if (this::webView.isInitialized && webView.canGoBack()) webView.goBack() else super.onBackPressed()\n    }\n}\n" "$PKG_LINE" > "$MAIN_KT"
-      - name: Build Android Artifact
-        run: gradle assembleDebug --no-daemon --stacktrace
-      - name: Rename Artifact
+
+      - name: Build Debug APK
+        if: ${{ 'debug' == 'debug' }}
         run: |
+          gradle assembleDebug --no-daemon
           mkdir -p dist
-          for f in app/build/outputs/apk/debug/*.apk; do
-            [ -e "$f" ] && cp "$f" "dist/APK-Studio-Pro-v1.3.0.apk"
-          done
-      - uses: softprops/action-gh-release@v2
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/Redastore44_v1.0.0.apk"
+
+      - name: Build Signed Release APK
+        if: ${{ 'debug' == 'release' }}
+        run: |
+          gradle assembleRelease --no-daemon
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/Redastore44_v1.0.0.apk"
+
+      - name: Build Play Store AAB + Signed APK
+        if: ${{ 'debug' == 'aab' }}
+        run: |
+          gradle bundleRelease assembleRelease --no-daemon
+          mkdir -p dist
+          cp app/build/outputs/bundle/release/app-release.aab "dist/Redastore44_v1.0.0.aab"
+          cp app/build/outputs/apk/release/app-release.apk "dist/Redastore44_v1.0.0.apk"
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: v1.3.0-b21-gemini35
-          name: "APK Studio Pro (v1.3.0-Gemini-3.5)"
+          name: app_1796299145382-build
+          path: dist/*
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0-1-145382
+          name: "Reda store44 v1.0.0"
+          body: |
+            Built automatically with APK Studio Pro v27.
+            <!--APKSTUDIO_META:{"appId":"app_1796299145382","appName":"Reda store44","packageId":"com.studio.a145382","versionName":"1.0.0","versionCode":1,"apkFileName":"Redastore44_v1.0.0.apk","aabFileName":"Redastore44_v1.0.0.aab","buildFormat":"debug","themeColor":"#0f172a","iconSymbol":"check","gradStyle":"solid","orientation":"portrait","sourceLang":"demo","templateKey":"store","enableSplash":true,"splashShowLogo":true,"splashBgColor":"#0f172a","splashDuration":"1.5s","splashAnimation":"fade","splashTagline":"","splashShowSpinner":false,"enablePullToRefresh":false,"enableOfflinePage":false,"enableWebPerms":false,"enableExternalLinks":true,"enableStatusBarColor":true,"enableFlagSecure":false,"fullScreen":false,"allowInternet":true,"enableActivationLock":false,"activationPin":"PRO-2026","activationTitle":"Activate Licensed App","activationMessage":"Enter activation key provided by the developer to unlock.","enableSupportBtn":false,"supportLabel":"Support","supportUrl":"https://wa.me/1234567890","enableCheckoutBtn":false,"checkoutLabel":"Upgrade / Buy","checkoutUrl":"https://gumroad.com/","enableQrScanner":false,"enableOtaConfig":false,"otaConfigUrl":"","enableMediaEngine":false,"enableBgService":false,"enableTflite":false}-->
           files: dist/*

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <style>
+    * { box-sizing:border-box; font-family:system-ui,sans-serif; }
+    body { margin:0; padding:14px 14px 84px; background:#0f172a; color:#f8fafc; }
+    .hdr { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
+    .cats { display:flex; gap:6px; overflow-x:auto; margin-bottom:12px; }
+    .cat { padding:6px 12px; border-radius:99px; border:1px solid #334155; background:#1e293b; color:#cbd5e1; font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap; }
+    .cat.active { background:#6366f1; border-color:#6366f1; color:#fff; }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .item { background:#1e293b; border-radius:14px; padding:10px; border:1px solid rgba(148,163,184,.18); }
+    .pic { height:76px; border-radius:10px; background:linear-gradient(135deg,#6366f1,#ec4899); display:flex; align-items:center; justify-content:center; font-size:28px; margin-bottom:8px; }
+    button.add { width:100%; padding:8px; border:none; border-radius:9px; background:#10b981; color:#fff; font-weight:700; cursor:pointer; margin-top:6px; }
+    .cartbar { position:fixed; bottom:10px; left:12px; right:12px; background:linear-gradient(135deg,#6366f1,#4f46e5); color:#fff; padding:12px 14px; border-radius:14px; display:flex; justify-content:space-between; align-items:center; font-weight:700; box-shadow:0 10px 24px rgba(0,0,0,.4); }
+    .pay { background:#fff; color:#4f46e5; border:none; padding:7px 14px; border-radius:9px; font-weight:800; cursor:pointer; }
+  </style>
+</head>
+<body>
+  <div class="hdr"><h3 style="margin:0;">متجر النخبة Pro</h3><button style="background:#334155;color:#fff;border:none;padding:6px 10px;border-radius:8px;cursor:pointer" onclick="cart=[];save()">إفراغ</button></div>
+  <div class="cats">
+    <button class="cat active" onclick="filterCat('all',this)">الكل</button>
+    <button class="cat" onclick="filterCat('tech',this)">إلكترونيات</button>
+    <button class="cat" onclick="filterCat('acc',this)">إكسسوارات</button>
+  </div>
+  <div class="grid" id="items"></div>
+  <div class="cartbar"><div><span id="ct">السلة: 0</span> · <span id="tot">$0</span></div><button class="pay" onclick="checkout()">تأكيد الطلب</button></div>
+  <script>
+    var PRODS=[{id:1,c:'tech',n:'ساعة ذكية Ultra',p:149,i:'⌚'},{id:2,c:'acc',n:'سماعة ANC Pro',p:89,i:'🎧'},{id:3,c:'tech',n:'نظارة ذكية',p:249,i:'🕶️'},{id:4,c:'acc',n:'شاحن GaN 65W',p:39,i:'⚡'}];
+    var curCat='all', cart=[];
+    try{ cart=JSON.parse(localStorage.getItem('store_v26')||'[]'); }catch(e){}
+    function filterCat(c,el){curCat=c;document.querySelectorAll('.cat').forEach(function(x){x.classList.remove('active');});el.classList.add('active');render();}
+    function add(id){cart.push(PRODS.find(function(x){return x.id===id;}));if(window.AndroidBridge)AndroidBridge.vibrate(25);save();}
+    function save(){try{localStorage.setItem('store_v26',JSON.stringify(cart));}catch(e){}render();}
+    function checkout(){if(!cart.length)return;var sum=cart.reduce(function(s,x){return s+x.p;},0);if(window.AndroidBridge&&AndroidBridge.showNotification)AndroidBridge.showNotification(5,'تم استلام طلبك','الإجمالي $'+sum,'شكراً لتسوقك من متجر النخبة.');else console.log('Order confirmed $'+sum);cart=[];save();}
+    function render(){
+      var list=curCat==='all'?PRODS:PRODS.filter(function(x){return x.c===curCat;});
+      document.getElementById('items').innerHTML=list.map(function(x){return '<div class="item"><div class="pic">'+x.i+'</div><div style="font-weight:700;font-size:13px;">'+x.n+'</div><div style="color:#34d399;font-size:12px;">$'+x.p+'</div><button class="add" onclick="add('+x.id+')">+ أضف للسلة</button></div>';}).join('');
+      document.getElementById('ct').textContent='السلة: '+cart.length;
+      document.getElementById('tot').textContent='$'+cart.reduce(function(s,x){return s+x.p;},0);
+    }
+    render();
+  </script>
+</body>
+</html>
