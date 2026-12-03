@@ -4,15 +4,15 @@ plugins {
 }
 
 android {
-    namespace = "com.studio.a145382"
+    namespace = "com.studio.apkpro"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.studio.a145382"
+        applicationId = "com.studio.apkpro"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 11
+        versionName = "1.3.0"
     }
 
 

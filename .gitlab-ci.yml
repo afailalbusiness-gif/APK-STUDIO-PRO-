@@ -6,17 +6,34 @@ android_apk_build:
   image: ghcr.io/cirruslabs/android-sdk:34
   before_script:
     - apt-get update -qq && apt-get install -y -qq curl ca-certificates gnupg unzip
-    
+    - curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && apt-get install -y -qq nodejs
     - curl -sL https://services.gradle.org/distributions/gradle-8.7-bin.zip -o /tmp/gradle.zip && unzip -q /tmp/gradle.zip -d /opt && export PATH="/opt/gradle-8.7/bin:$PATH"
   script:
     - export PATH="/opt/gradle-8.7/bin:$PATH"
-    
+    - cd web_src
+    - npm install --legacy-peer-deps || npm install
+    - (npx vite build --base=./ || npm run build)
+    - OUT_DIR=""
+    - for d in dist build out; do
+    -   if [ -d "$d" ]; then OUT_DIR="$d"; break; fi
+    - done
+    - if [ -n "$OUT_DIR" ]; then
+    -   if [ -f "$OUT_DIR/index.html" ]; then
+    -     sed -i 's|href="/assets/|href="./assets/|g; s|src="/assets/|src="./assets/|g' "$OUT_DIR/index.html" || true
+    -     if ! grep -qi 'name="viewport"' "$OUT_DIR/index.html"; then
+    -       sed -i 's|<head>|<head><meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no"/>|i' "$OUT_DIR/index.html" || true
+    -     fi
+    -   fi
+    -   rm -rf ../app/src/main/assets/www/*
+    -   cp -r "$OUT_DIR"/. ../app/src/main/assets/www/
+    - fi
+    - cd ..
     
     - mkdir -p dist
     - gradle assembleDebug --no-daemon
-    - cp app/build/outputs/apk/debug/app-debug.apk "dist/Redastore44_v1.0.0.apk"
+    - cp app/build/outputs/apk/debug/app-debug.apk "dist/APKStudioPro_v1.3.0.apk"
   artifacts:
-    name: "app_1796299145382-v1.0.0"
+    name: "app_1796222447949-v1.3.0"
     paths:
       - dist/*
     expire_in: 30 days

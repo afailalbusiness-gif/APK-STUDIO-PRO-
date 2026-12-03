@@ -1,0 +1,6 @@
+{
+  "name": "APK Studio Pro",
+  "description": "Bilingual Android APK & AAB builder with native WebView capabilities, smart icon studio, live device preview, CodeMirror editor, local Gradle export, and GitHub Actions cloud builds.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
