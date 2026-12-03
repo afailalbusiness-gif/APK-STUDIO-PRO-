@@ -1,47 +1,57 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
-  <style>
-    * { box-sizing:border-box; font-family:system-ui,sans-serif; }
-    body { margin:0; padding:14px 14px 84px; background:#0f172a; color:#f8fafc; }
-    .hdr { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
-    .cats { display:flex; gap:6px; overflow-x:auto; margin-bottom:12px; }
-    .cat { padding:6px 12px; border-radius:99px; border:1px solid #334155; background:#1e293b; color:#cbd5e1; font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap; }
-    .cat.active { background:#6366f1; border-color:#6366f1; color:#fff; }
-    .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-    .item { background:#1e293b; border-radius:14px; padding:10px; border:1px solid rgba(148,163,184,.18); }
-    .pic { height:76px; border-radius:10px; background:linear-gradient(135deg,#6366f1,#ec4899); display:flex; align-items:center; justify-content:center; font-size:28px; margin-bottom:8px; }
-    button.add { width:100%; padding:8px; border:none; border-radius:9px; background:#10b981; color:#fff; font-weight:700; cursor:pointer; margin-top:6px; }
-    .cartbar { position:fixed; bottom:10px; left:12px; right:12px; background:linear-gradient(135deg,#6366f1,#4f46e5); color:#fff; padding:12px 14px; border-radius:14px; display:flex; justify-content:space-between; align-items:center; font-weight:700; box-shadow:0 10px 24px rgba(0,0,0,.4); }
-    .pay { background:#fff; color:#4f46e5; border:none; padding:7px 14px; border-radius:9px; font-weight:800; cursor:pointer; }
-  </style>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+<title>Reda store44</title>
+<style>
+  :root{--accent:#0f172a;--bg:#0b1120;--surface:#111827;--text:#f8fafc;--border:rgba(148,163,184,0.2);}
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);display:flex;flex-direction:column;overflow:hidden;}
+  .top{padding:12px 16px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:15px;}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent);}
+  .frame-wrap{flex:1;position:relative;background:#fff;}
+  iframe{width:100%;height:100%;border:0;display:block;}
+  .fallback-note{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;background:var(--bg);color:var(--text);gap:12px;z-index:1;pointer-events:none;opacity:0;transition:opacity .25s;}
+  .open-btn{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:14px;background:var(--accent);color:#fff;text-decoration:none;font-weight:700;font-size:14px;pointer-events:auto;}
+  .bnav{display:flex;align-items:center;justify-content:space-around;gap:6px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--border);}
+  .bnav button{flex:1;padding:10px 6px;border-radius:12px;border:0;background:transparent;color:#cbd5e1;font-size:12px;font-weight:700;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;}
+  .bnav button.active,.bnav button:active{background:rgba(99,102,241,0.16);color:#fff;}
+</style>
 </head>
 <body>
-  <div class="hdr"><h3 style="margin:0;">متجر النخبة Pro</h3><button style="background:#334155;color:#fff;border:none;padding:6px 10px;border-radius:8px;cursor:pointer" onclick="cart=[];save()">إفراغ</button></div>
-  <div class="cats">
-    <button class="cat active" onclick="filterCat('all',this)">الكل</button>
-    <button class="cat" onclick="filterCat('tech',this)">إلكترونيات</button>
-    <button class="cat" onclick="filterCat('acc',this)">إكسسوارات</button>
+  <div class="top">
+    <div class="brand"><span class="dot"></span><span>Reda store44</span></div>
+    <a href="https://horloge24.com/shop/?gad_source=1&amp;gad_campaignid=24027440334&amp;gbraid=0AAAAAq2ABPi-osDfjJMFwI5SBoUZValqp&amp;gclid=Cj0KCQiAw8TYBhCLARIsAORGCx7qK2vABme8wRbGwacIP1E0cYhJClBOqeZvn_rxW7AlVUtbNDkT4a0aAkzuEALw_wcB" style="font-size:12px;color:#94a3b8;text-decoration:none;font-weight:600;">فتح مباشر ↗</a>
   </div>
-  <div class="grid" id="items"></div>
-  <div class="cartbar"><div><span id="ct">السلة: 0</span> · <span id="tot">$0</span></div><button class="pay" onclick="checkout()">تأكيد الطلب</button></div>
-  <script>
-    var PRODS=[{id:1,c:'tech',n:'ساعة ذكية Ultra',p:149,i:'⌚'},{id:2,c:'acc',n:'سماعة ANC Pro',p:89,i:'🎧'},{id:3,c:'tech',n:'نظارة ذكية',p:249,i:'🕶️'},{id:4,c:'acc',n:'شاحن GaN 65W',p:39,i:'⚡'}];
-    var curCat='all', cart=[];
-    try{ cart=JSON.parse(localStorage.getItem('store_v26')||'[]'); }catch(e){}
-    function filterCat(c,el){curCat=c;document.querySelectorAll('.cat').forEach(function(x){x.classList.remove('active');});el.classList.add('active');render();}
-    function add(id){cart.push(PRODS.find(function(x){return x.id===id;}));if(window.AndroidBridge)AndroidBridge.vibrate(25);save();}
-    function save(){try{localStorage.setItem('store_v26',JSON.stringify(cart));}catch(e){}render();}
-    function checkout(){if(!cart.length)return;var sum=cart.reduce(function(s,x){return s+x.p;},0);if(window.AndroidBridge&&AndroidBridge.showNotification)AndroidBridge.showNotification(5,'تم استلام طلبك','الإجمالي $'+sum,'شكراً لتسوقك من متجر النخبة.');else console.log('Order confirmed $'+sum);cart=[];save();}
-    function render(){
-      var list=curCat==='all'?PRODS:PRODS.filter(function(x){return x.c===curCat;});
-      document.getElementById('items').innerHTML=list.map(function(x){return '<div class="item"><div class="pic">'+x.i+'</div><div style="font-weight:700;font-size:13px;">'+x.n+'</div><div style="color:#34d399;font-size:12px;">$'+x.p+'</div><button class="add" onclick="add('+x.id+')">+ أضف للسلة</button></div>';}).join('');
-      document.getElementById('ct').textContent='السلة: '+cart.length;
-      document.getElementById('tot').textContent='$'+cart.reduce(function(s,x){return s+x.p;},0);
-    }
-    render();
-  </script>
+  <div class="frame-wrap">
+    <iframe id="siteFrame" src="https://horloge24.com/shop/?gad_source=1&amp;gad_campaignid=24027440334&amp;gbraid=0AAAAAq2ABPi-osDfjJMFwI5SBoUZValqp&amp;gclid=Cj0KCQiAw8TYBhCLARIsAORGCx7qK2vABme8wRbGwacIP1E0cYhJClBOqeZvn_rxW7AlVUtbNDkT4a0aAkzuEALw_wcB" allow="camera;microphone;geolocation;autoplay;clipboard-write"></iframe>
+    <div class="fallback-note" id="fbBox">
+      <div style="font-weight:800;font-size:16px;">Reda store44</div>
+      <div style="font-size:13px;color:#94a3b8;">https://horloge24.com/shop/?gad_source=1&amp;gad_campaignid=24027440334&amp;gbraid=0AAAAAq2ABPi-osDfjJMFwI5SBoUZValqp&amp;gclid=Cj0KCQiAw8TYBhCLARIsAORGCx7qK2vABme8wRbGwacIP1E0cYhJClBOqeZvn_rxW7AlVUtbNDkT4a0aAkzuEALw_wcB</div>
+      <a class="open-btn" href="https://horloge24.com/shop/?gad_source=1&amp;gad_campaignid=24027440334&amp;gbraid=0AAAAAq2ABPi-osDfjJMFwI5SBoUZValqp&amp;gclid=Cj0KCQiAw8TYBhCLARIsAORGCx7qK2vABme8wRbGwacIP1E0cYhJClBOqeZvn_rxW7AlVUtbNDkT4a0aAkzuEALw_wcB">فتح الموقع</a>
+    </div>
+  </div>
+  <nav class="bnav">
+      <button type="button" class="active" onclick="goHome()">🏠<span>الرئيسية</span></button>
+      <button type="button" onclick="reloadSite()">🔄<span>تحديث</span></button>
+      <button type="button" onclick="shareApp()">🔗<span>مشاركة</span></button>
+      <button type="button" onclick="openWa()">💬<span>واتساب</span></button>
+    </nav>
+<script>
+  var HOME_URL = "https://horloge24.com/shop/?gad_source=1&gad_campaignid=24027440334&gbraid=0AAAAAq2ABPi-osDfjJMFwI5SBoUZValqp&gclid=Cj0KCQiAw8TYBhCLARIsAORGCx7qK2vABme8wRbGwacIP1E0cYhJClBOqeZvn_rxW7AlVUtbNDkT4a0aAkzuEALw_wcB";
+  var WA_URL = "https://wa.me/";
+  var frame = document.getElementById('siteFrame');
+  function goHome(){ frame.src = HOME_URL; }
+  function reloadSite(){ frame.src = frame.src; }
+  function shareApp(){
+    if(window.AndroidBridge && AndroidBridge.shareText){ AndroidBridge.shareText("Reda store44", HOME_URL); return; }
+    if(navigator.share){ navigator.share({ title: document.title, url: HOME_URL }).catch(function(){}); return; }
+    if(navigator.clipboard){ navigator.clipboard.writeText(HOME_URL); }
+    alert("تم نسخ رابط التطبيق!");
+  }
+  function openWa(){ window.location.href = WA_URL; }
+</script>
 </body>
 </html>

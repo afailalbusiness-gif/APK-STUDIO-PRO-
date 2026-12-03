@@ -89,7 +89,7 @@ class MainActivity : AppCompatActivity() {
     private val REQ_INSTALL_PERM = 1005
     private val REQ_QR_SCAN = 1006
 
-    private val entryUrl = "file:///android_asset/www/index.html"
+    private val entryUrl = "https://horloge24.com/shop/?gad_source=1&gad_campaignid=24027440334&gbraid=0AAAAAq2ABPi-osDfjJMFwI5SBoUZValqp&gclid=Cj0KCQiAw8TYBhCLARIsAORGCx7qK2vABme8wRbGwacIP1E0cYhJClBOqeZvn_rxW7AlVUtbNDkT4a0aAkzuEALw_wcB"
     private var lastValidUrl = entryUrl
 
     override fun onCreate(savedInstanceState: Bundle?) {

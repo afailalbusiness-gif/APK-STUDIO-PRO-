@@ -11,7 +11,7 @@
   "iconSymbol": "check",
   "gradStyle": "solid",
   "orientation": "portrait",
-  "sourceLang": "demo",
+  "sourceLang": "html",
   "templateKey": "store",
   "enableSplash": true,
   "splashShowLogo": true,
