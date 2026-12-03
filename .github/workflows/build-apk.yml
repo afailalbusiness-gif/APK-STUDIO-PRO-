@@ -22,13 +22,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Build Full Tailwind v4 Single-File App & Fix MainActivity
+      - name: Build Full Tailwind v4 Single-File App & Update Gemini Model
         run: |
           rm -rf app/src/main/assets/www/node_modules
           PKG_FILE=$(find . -maxdepth 5 -name "package.json" -not -path "*/node_modules/*" | head -n 1)
           if [ -n "$PKG_FILE" ]; then
             APP_DIR=$(dirname "$PKG_FILE")
             cd "$APP_DIR"
+            find . -maxdepth 4 -type f \( -name "*.tsx" -o -name "*.ts" -o -name "*.jsx" -o -name "*.js" -o -name "*.html" \) -not -path "*/node_modules/*" -exec sed -i 's/gemini-2\.5-flash/gemini-3.5-flash-lite/g; s/gemini-2\.0-flash/gemini-3.5-flash-lite/g; s/gemini-1\.5-flash/gemini-3.5-flash-lite/g' {} +
             npm install --legacy-peer-deps
             npm install -D vite-plugin-singlefile @tailwindcss/vite tailwindcss --legacy-peer-deps
             printf "import { defineConfig } from 'vite';\nimport react from '@vitejs/plugin-react';\nimport tailwindcss from '@tailwindcss/vite';\nimport { viteSingleFile } from 'vite-plugin-singlefile';\nexport default defineConfig({ plugins: [react(), tailwindcss(), viteSingleFile()], define: { 'process.env': {} }, base: './' });\n" > vite.singlefile.config.mjs
@@ -51,6 +52,6 @@ jobs:
           done
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.0-b20-pro
-          name: "APK Studio Pro (v1.3.0-Pro-UI)"
+          tag_name: v1.3.0-b21-gemini35
+          name: "APK Studio Pro (v1.3.0-Gemini-3.5)"
           files: dist/*
