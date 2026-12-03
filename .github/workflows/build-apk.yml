@@ -30,17 +30,19 @@ jobs:
             APP_DIR=$(dirname "$PKG_FILE")
             cd "$APP_DIR"
             npm install --legacy-peer-deps
-            npm install -D vite-plugin-singlefile tailwindcss@3 postcss autoprefixer --legacy-peer-deps
+            npm install -D vite-plugin-singlefile tailwindcss@3 --legacy-peer-deps
             printf "export default { content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'], darkMode: 'class', theme: { extend: {} }, plugins: [] };\n" > tailwind.config.js
-            printf "export default { plugins: { tailwindcss: {}, autoprefixer: {} } };\n" > postcss.config.js
-            mkdir -p src
-            printf "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n" > src/tw-injected.css
-            ENTRY=$(find src -maxdepth 2 -name "main.*" -o -name "index.*" | grep -E '\.(tsx|jsx|ts|js)$' | head -n 1)
-            if [ -n "$ENTRY" ]; then
-              sed -i '1i import "./tw-injected.css";' "$ENTRY"
-            fi
+            printf "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n" > tw-input.css
+            npx tailwindcss -i tw-input.css -o tw-compiled.css --minify
             printf "import { defineConfig } from 'vite';\nimport react from '@vitejs/plugin-react';\nimport { viteSingleFile } from 'vite-plugin-singlefile';\nexport default defineConfig({ plugins: [react(), viteSingleFile()], define: { 'process.env': {} }, base: './' });\n" > vite.singlefile.config.mjs
             npx vite build --config vite.singlefile.config.mjs
+            node -e '
+              const fs = require("fs");
+              const css = fs.readFileSync("tw-compiled.css", "utf8");
+              let html = fs.readFileSync("dist/index.html", "utf8");
+              html = html.replace("</head>", "<style>" + css + "</style></head>");
+              fs.writeFileSync("dist/index.html", html);
+            '
             cd "$GITHUB_WORKSPACE"
             rm -rf app/src/main/assets/www/*
             mkdir -p app/src/main/assets/www
@@ -59,6 +61,6 @@ jobs:
           done
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.0-b16-styled
-          name: "APK Studio Pro (v1.3.0-Styled)"
+          tag_name: v1.3.0-b17-final
+          name: "APK Studio Pro (v1.3.0-Final-Styled)"
           files: dist/*
